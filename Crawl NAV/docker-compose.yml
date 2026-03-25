@@ -1,0 +1,87 @@
+services:
+  # 1. Tên service là airflow-db
+  airflow-db:
+    image: postgres:13
+    container_name: airflow-postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks:
+      - trino-network
+
+  airflow-webserver:
+    build: .
+    container_name: airflow-webserver
+    restart: always
+    # 2. Phải gọi đúng tên service airflow-db ở đây
+    depends_on:
+      - airflow-db
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-db:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__CORE__FERNET_KEY=v-K7oU65nx8KwBzu9mR_DMoXWcU4NOR-rLbkYPDfwa4=
+      - AIRFLOW__LOGGING__LOGGING_LEVEL=INFO
+      - PYTHONPATH=/opt/airflow/plugins
+      - AIRFLOW_CONN_MINIO_CONN=aws://minio_access_key:minio_secret_key@?endpoint_url=http%3A%2F%2Fminio%3A9000
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/plugins:/opt/airflow/plugins
+      - ./logs:/opt/airflow/logs
+    ports:
+      - "8080:8080"
+    command: >
+      bash -c "
+      pip install pandas requests minio boto3 apache-airflow-providers-amazon &&
+      airflow db upgrade &&
+      airflow users create
+        --username admin
+        --password admin
+        --firstname Admin
+        --lastname User
+        --role Admin
+        --email admin@example.com || true &&
+      airflow webserver
+      "
+    networks:
+      - trino-network
+
+  airflow-scheduler:
+    build: .
+    container_name: airflow-scheduler
+    restart: always
+    depends_on:
+      - airflow-webserver
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-db:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__LOGGING__LOGGING_LEVEL=INFO
+      - AIRFLOW__CORE__FERNET_KEY=v-K7oU65nx8KwBzu9mR_DMoXWcU4NOR-rLbkYPDfwa4=
+      - PYTHONPATH=/opt/airflow/plugins
+      - AIRFLOW_CONN_MINIO_CONN=aws://minio_access_key:minio_secret_key@?endpoint_url=http%3A%2F%2Fminio%3A9000
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/plugins:/opt/airflow/plugins
+      - ./logs:/opt/airflow/logs
+    command: >
+      bash -c "
+      pip install pandas requests minio boto3 apache-airflow-providers-amazon &&
+      airflow scheduler
+      "
+    networks:
+      - trino-network
+
+volumes:
+  postgres_data:
+
+networks:
+  trino-network:
+    external: true
+    name: data-lake_trino-network

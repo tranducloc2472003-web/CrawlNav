@@ -1,0 +1,14 @@
+numpy
+requests
+cloudscraper
+beautifulsoup4
+lxml
+html5lib
+selenium
+webdriver-manager
+psycopg2-binary
+sqlalchemy
+oracledb
+pandas
+openpyxl
+
